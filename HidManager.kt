@@ -110,6 +110,51 @@ class HidManager(private val context: Context) {
         h.sendReport(d, 1, ByteArray(8))
     }
 
+    // ---------- Held keys (for games) ----------
+
+    private val held = ArrayList<Int>()
+    private var heldMods = 0
+
+    private fun sendHeld() {
+        val h = hid ?: return
+        val d = host ?: return
+        val r = ByteArray(8)
+        r[0] = heldMods.toByte()
+        held.take(6).forEachIndexed { i, k -> r[2 + i] = k.toByte() }
+        h.sendReport(d, 1, r)
+    }
+
+    fun holdKey(usage: Int, down: Boolean) {
+        if (down) {
+            if (!held.contains(usage)) held.add(usage)
+        } else {
+            held.remove(usage)
+        }
+        sendHeld()
+    }
+
+    /** bit: Ctrl=0x01, Shift=0x02, Alt=0x04 */
+    fun holdMod(bit: Int, down: Boolean) {
+        heldMods = if (down) heldMods or bit else heldMods and bit.inv()
+        sendHeld()
+    }
+
+    fun releaseAll() {
+        held.clear()
+        heldMods = 0
+        sendHeld()
+    }
+
+    // ---------- Media / Volume ----------
+
+    /** usage: Vol+ = 0xE9, Vol- = 0xEA, Mute = 0xE2, Play/Pause = 0xCD, Next = 0xB5, Prev = 0xB6 */
+    fun sendConsumer(usage: Int) {
+        val h = hid ?: return
+        val d = host ?: return
+        h.sendReport(d, 3, byteArrayOf((usage and 0xFF).toByte(), ((usage shr 8) and 0xFF).toByte()))
+        h.sendReport(d, 3, byteArrayOf(0, 0))
+    }
+
     // ---------- Mouse ----------
 
     fun sendMouse(btn: Int, dx: Int, dy: Int, wheel: Int) {
@@ -171,7 +216,12 @@ class HidManager(private val context: Context) {
             0x95, 0x01, 0x75, 0x05, 0x81, 0x01,
             0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x09, 0x38,
             0x15, 0x81, 0x25, 0x7F, 0x75, 0x08, 0x95, 0x03, 0x81, 0x06,
-            0xC0, 0xC0
+            0xC0, 0xC0,
+            // Consumer control (volume / media), Report ID 3, 16-bit usage
+            0x05, 0x0C, 0x09, 0x01, 0xA1, 0x01, 0x85, 0x03,
+            0x15, 0x00, 0x26, 0xFF, 0x03, 0x19, 0x00, 0x2A, 0xFF, 0x03,
+            0x75, 0x10, 0x95, 0x01, 0x81, 0x00,
+            0xC0
         )
     }
 }
